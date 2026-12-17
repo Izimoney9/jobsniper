@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Architecture d'un système de recherche d'emploi piloté par un agent IA : collecte d'offres, base de suivi, génération de lettres, prise de contact vérifiée.">
+<meta name="author" content="Idriss Ahouari">
+<title>Architecture JOBSNIPER</title>
+<meta name="claude:search" content="Page d'architecture technique d'un système de recherche d'emploi piloté par un agent IA : collecte d'offres, base de suivi, génération de lettres, prise de contact. Documentation en une colonne avec schéma en couches, modèle de données, cycle de travail et décisions de conception. Sans aucune donnée d'entreprise.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE work, page sœur de CODEXTRAINING (même système visuel)
+   IDEA une documentation d'architecture : du flux d'offres à l'e-mail vérifié
+   PICTURE schéma en couches, puis entonnoir de statuts dessiné en lignes
+   COLOUR fond gris bleuté, encre marine, accent teal, statuts en 4 teintes
+   TYPE IBM Plex Sans + IBM Plex Mono
+   LAYOUT une colonne 980px ; couches en 5 colonnes sur laptop, empilées sur téléphone */
+:root{--bg:#f3f5f8;--surface:#fff;--ink:#141a2a;--muted:#566074;--line:#d9dfe8;--accent:#1a7d6f;--accent-soft:#e3f2ef;--code-bg:#edf0f5;--code-ink:#1b2438;--s1:#8a94a8;--s2:#2a5bd6;--s3:#1a7d6f;--s4:#b86f0c;--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1220;--surface:#141b2e;--ink:#e7ebf4;--muted:#95a0b8;--line:#242e48;--accent:#46c2ad;--accent-soft:#12302d;--code-bg:#0a0f1c;--code-ink:#d5dcec;--s1:#6d7890;--s2:#7aa2ff;--s3:#46c2ad;--s4:#e3a13a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1220;--surface:#141b2e;--ink:#e7ebf4;--muted:#95a0b8;--line:#242e48;--accent:#46c2ad;--accent-soft:#12302d;--code-bg:#0a0f1c;--code-ink:#d5dcec;--s1:#6d7890;--s2:#7aa2ff;--s3:#46c2ad;--s4:#e3a13a;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;padding-block:40px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto}
+a{color:var(--accent)}
+h1,h2,h3{line-height:1.2;margin:0;text-wrap:balance}
+p{margin:0}
+code,pre,.mono{font-family:var(--font-mono)}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+h1{font-size:clamp(2.1rem,5.4vw,3.3rem);font-weight:600;letter-spacing:-.025em}
+.lede{max-width:66ch;color:var(--muted);font-size:1.08rem;margin-top:16px}
+.byline{margin-top:14px;font-family:var(--font-mono);font-size:13px;color:var(--muted)}
+.byline b{font-weight:500;color:var(--ink)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 0;margin:28px 0 0;padding:0;list-style:none}
+.facts li{padding:2px 22px 2px 0;margin-right:22px;border-right:1px solid var(--line)}
+.facts li:last-child{border-right:0;margin-right:0}
+.facts b{font-family:var(--font-mono);font-weight:500;font-size:1.5rem;display:block;line-height:1.2}
+.facts span{color:var(--muted);font-size:.85rem}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin:32px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:.9rem}
+nav.toc a{text-decoration:none}
+nav.toc a:hover{text-decoration:underline}
+section{margin-top:64px}
+h2{font-size:1.55rem;font-weight:600;letter-spacing:-.015em}
+.intro{max-width:68ch;color:var(--muted);margin-top:10px}
+h3{font-size:1.02rem;font-weight:600;margin-bottom:8px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:24px}
+.cols>div{min-width:0}
+.cols p{color:var(--muted);font-size:.95rem;margin-bottom:12px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin-top:28px}
+.layer{position:relative;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 14px 16px}
+.layer:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:12px;z-index:1;font-family:var(--font-mono);color:var(--accent);font-size:14px;line-height:1}
+.layer .tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.layer h3{font-size:.98rem;margin:4px 0 10px}
+.layer ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.layer li{font-size:.84rem;line-height:1.4;padding-left:10px;border-left:2px solid var(--line);color:var(--muted)}
+.layer li b{color:var(--ink);font-weight:500}
+.note{margin-top:20px;max-width:72ch;color:var(--muted);font-size:.92rem}
+pre{margin:0;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:6px;padding:14px 16px;font-size:12.5px;line-height:1.65;overflow-x:auto;white-space:pre}
+.cap{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.c{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:0;list-style:none}
+.chips li{font-family:var(--font-mono);font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.chips.soft li{background:var(--accent-soft);border-color:transparent;color:var(--ink)}
+.tablewrap{overflow-x:auto;margin-top:16px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--font-mono);font-weight:500;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.decisions td:first-child{width:36%;font-weight:500}
+.decisions td:last-child{color:var(--muted)}
+.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.states div{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:4px;padding:8px 10px;font-size:.82rem;min-width:0}
+.states b{display:block;font-family:var(--font-mono);font-weight:500;font-size:.85rem}
+.states span{color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:24px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0;font-size:.86rem;color:var(--muted)}
+.steps li::before{content:counter(s);display:block;font-family:var(--font-mono);font-size:12px;color:var(--accent);margin-bottom:4px}
+.steps li.h{border-color:var(--accent);background:var(--accent-soft)}
+.steps b{display:block;color:var(--ink);font-weight:600;margin-bottom:2px}
+.legend{margin-top:10px;font-size:.85rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent-soft);border:1px solid var(--accent);margin-right:6px;vertical-align:-1px}
+.rules{margin:20px 0 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.rules li{padding:12px 16px;border-bottom:1px solid var(--line);font-size:.93rem}
+.rules li:last-child{border-bottom:0}
+.rules b{font-weight:600}
+.rules span{color:var(--muted)}
+footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+@media (max-width:900px){.flow{grid-template-columns:1fr;gap:26px}.layer:not(:last-child)::after{content:"↓";right:auto;left:18px;top:auto;bottom:-22px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.states{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.cols{grid-template-columns:1fr}section{margin-top:52px}.decisions td:first-child{width:auto}}
+@media (max-width:520px){body{padding-block:28px 48px}.facts li{border-right:0;margin-right:0;padding-right:28px}.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Architecture · système de recherche d'emploi</p>
+  <h1>JOBSNIPER</h1>
+  <p class="lede">Une recherche d'emploi menée comme un pipeline de données, avec un agent IA comme opérateur. Les offres sont collectées par API, dédoublonnées et stockées dans une base. Les lettres sont générées par script. La prise de contact passe par une chaîne d'outils d'enrichissement, et chaque envoi est vérifié par du code avant de partir. Cette page décrit la conception, pas les résultats.</p>
+  <p class="byline">Conçu et piloté par <b>Idriss Ahouari</b>, avec Claude comme agent</p>
+  <ul class="facts">
+    <li><b>800+</b><span>offres suivies</span></li>
+    <li><b>8</b><span>statuts de suivi</span></li>
+    <li><b>6</b><span>axes de ciblage</span></li>
+    <li><b>~10</b><span>offres par salve</span></li>
+    <li><b>6</b><span>contrôles avant chaque envoi</span></li>
+  </ul>
+  <nav class="toc" aria-label="Sommaire">
+    <a href="#vue">Vue d'ensemble</a>
+    <a href="#donnees">Modèle de données</a>
+    <a href="#salve">Cycle d'une salve</a>
+    <a href="#contact">Prise de contact</a>
+    <a href="#decisions">Décisions</a>
+    <a href="#regles">Règles</a>
+    <a href="#stack">Stack</a>
+  </nav>
+</header>
+
+<section id="vue">
+  <p class="eyebrow">Vue d'ensemble</p>
+  <h2>Cinq couches, de l'offre publiée à l'e-mail vérifié</h2>
+  <p class="intro">Chaque couche ne consomme que la sortie de la précédente. La base de suivi est la seule source de vérité : une offre n'existe pour le système que si elle y a une ligne, et une action n'est faite que si son statut l'autorise.</p>
+  <div class="flow">
+    <div class="layer">
+      <span class="tag">Sources</span>
+      <h3>Collecte</h3>
+      <ul>
+        <li><b>API de recherche LinkedIn</b> : filtres niveau, date, zone</li>
+        <li><b>ATS publics</b> : Ashby (GraphQL), Greenhouse (JSON), Teamtailor</li>
+        <li><b>Job boards</b> spécialisés finance et IA</li>
+      </ul>
+    </div>
+    <div class="layer">
+      <span class="tag">Sélection</span>
+      <h3>Filtrage</h3>
+      <ul>
+        <li><b>Liste d'exclusion</b> : noms d'entreprise normalisés</li>
+        <li><b>Niveau</b> : junior, 0 à 3 ans</li>
+        <li><b>Fit</b> : lecture de la fiche de poste, axe attribué</li>
+      </ul>
+    </div>
+    <div class="layer">
+      <span class="tag">Stockage</span>
+      <h3>Base de suivi</h3>
+      <ul>
+        <li><b>Une collection</b>, un document par offre</li>
+        <li><b>Clé</b> : slug entreprise--poste</li>
+        <li><b>Écritures versionnées</b>, jamais à l'aveugle</li>
+        <li><b>Application web</b> de suivi branchée dessus</li>
+      </ul>
+    </div>
+    <div class="layer">
+      <span class="tag">Production</span>
+      <h3>Candidature</h3>
+      <ul>
+        <li><b>Lettres</b> générées en PDF, une page, FR ou EN</li>
+        <li><b>Formulaires</b> préremplis dans le navigateur</li>
+        <li><b>Envoi final</b> fait par le candidat</li>
+      </ul>
+    </div>
+    <div class="layer">
+      <span class="tag">Prise de contact</span>
+      <h3>Outreach</h3>
+      <ul>
+        <li><b>Deux contacts</b> par entreprise</li>
+        <li><b>Invitation</b> LinkedIn vérifiée</li>
+        <li><b>E-mail</b> trouvé en cascade, brouillon, contrôle, envoi</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="donnees">
+  <p class="eyebrow">Modèle de données</p>
+  <h2>Une offre, un document, un statut qui pilote l'action suivante</h2>
+  <p class="intro">Le document reste lisible à la main et sert de journal : les notes accumulent qui a été contacté, par quel canal, et ce qui a été répondu.</p>
+  <div class="cols">
+    <div>
+      <p class="cap">jobs/{entreprise}--{poste} · valeurs fictives</p>
+<pre>{
+  "company":  "Exemple SA",
+  "role":     "Analyste junior IA",
+  "axis":     "tech",
+  "source":   "LinkedIn",
+  "location": "Paris",
+  "status":   "Postulé",
+  "added":    "AAAA-MM-JJ",
+  "link":     "https://…",
+  "notes":    "Salve N. 2 contacts invités.
+               Mail envoyé + CV + LM."
+}</pre>
+    </div>
+    <div>
+      <h3>Statuts</h3>
+      <p>Huit états, dans l'ordre où une candidature avance. Les deux derniers sont terminaux et sortent l'offre des recherches suivantes.</p>
+      <div class="states">
+        <div style="--c:var(--s1)"><b>À faire</b><span>repérée</span></div>
+        <div style="--c:var(--s2)"><b>Postulé</b><span>envoyée</span></div>
+        <div style="--c:var(--s2)"><b>Relancé</b><span>contact fait</span></div>
+        <div style="--c:var(--s3)"><b>Réponse</b><span>échange ouvert</span></div>
+        <div style="--c:var(--s3)"><b>Entretien</b><span>planifié</span></div>
+        <div style="--c:var(--s3)"><b>Offre</b><span>reçue</span></div>
+        <div style="--c:var(--s4)"><b>Refusé</b><span>terminal</span></div>
+        <div style="--c:var(--s4)"><b>Écarté</b><span>terminal</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:28px">
+    <h3>Axes de ciblage</h3>
+    <p class="intro" style="margin-top:0">Chaque offre reçoit un axe, qui choisit le CV, le gabarit de lettre et l'angle du message.</p>
+    <ul class="chips soft"><li>tech / IA</li><li>data</li><li>fintech</li><li>sales</li><li>front office</li><li>commodities</li></ul>
+  </div>
+</section>
+
+<section id="salve">
+  <p class="eyebrow">Cycle d'une salve</p>
+  <h2>Dix étapes, dont deux réservées au candidat</h2>
+  <p class="intro">Le travail avance par lots d'une dizaine d'offres. L'agent prépare tout ce qui peut l'être. Les étapes qui engagent le candidat (soumettre, donner son accord) restent humaines.</p>
+  <ol class="steps">
+    <li><b>Repérage</b>Requêtes par mots-clés, niveau et date, puis exclusion des entreprises déjà suivies.</li>
+    <li><b>Lecture</b>Fiche de poste complète récupérée par API, fit évalué, axe attribué.</li>
+    <li><b>Lettres</b>Une lettre par offre, générée en PDF et vérifiée sur une page.</li>
+    <li><b>Base</b>Ajout des offres en statut À faire.</li>
+    <li><b>Préremplissage</b>Onglets ouverts, champs et liens remplis, CV joint.</li>
+    <li class="h"><b>Soumission</b>Le candidat relit et envoie chaque candidature.</li>
+    <li><b>Statut</b>Passage en Postulé.</li>
+    <li><b>Contacts</b>Deux personnes par entreprise, identité et employeur vérifiés.</li>
+    <li class="h"><b>Accord</b>Le candidat valide l'envoi des e-mails.</li>
+    <li><b>Envoi</b>Contrôles automatiques, envoi un par un, suivi des réponses.</li>
+  </ol>
+  <p class="legend"><i></i>étape faite par le candidat</p>
+</section>
+
+<section id="contact">
+  <p class="eyebrow">Prise de contact</p>
+  <h2>Une cascade d'outils, puis un contrôle avant chaque envoi</h2>
+  <p class="intro">Les outils de recherche d'e-mails ont des quotas gratuits qui s'épuisent vite. La chaîne passe au suivant quand l'un est vide, et chaque adresse qui rebondit est marquée pour ne plus être utilisée.</p>
+  <div class="cols">
+    <div>
+      <p class="cap">Recherche d'adresse, en cascade</p>
+<pre><span class="c"># premier résultat fiable gagne</span>
+for tool in [enrich_api_1, enrich_api_2,
+             linkedin_extension, domain_search]:
+    if tool.credits == 0: continue
+    email = tool.find(name, company_domain)
+    if email and not email in bounced:
+        break
+<span class="c"># sinon : format de l'entreprise, marqué "deviné"</span></pre>
+    </div>
+    <div>
+      <p class="cap">Contrôles avant d'appuyer sur Envoyer</p>
+<pre>assert recipient == expected_email
+assert body.startswith(f"Bonjour {first_name},")
+assert re.match(r"^Candidature (.+), Idriss", subject)
+assert role in body
+assert attachments == {cv, letter_for(company)}
+assert "github.com/" in signature</pre>
+      <p class="note" style="margin-top:10px">Un seul contrôle en échec bloque l'envoi de ce message, les autres continuent.</p>
+    </div>
+  </div>
+</section>
+
+<section id="decisions">
+  <p class="eyebrow">Décisions de conception</p>
+  <h2>Les problèmes rencontrés et ce qui a été choisi</h2>
+  <div class="tablewrap">
+    <table class="decisions">
+      <thead><tr><th>Problème</th><th>Décision</th></tr></thead>
+      <tbody>
+        <tr><td>La même entreprise revient sous plusieurs noms</td><td>Noms normalisés (casse, accents, suffixes juridiques) dans une liste d'exclusion régénérée depuis la base avant chaque repérage.</td></tr>
+        <tr><td>Un job board redirige sa recherche vers une page vitrine</td><td>Passage direct par les API publiques des ATS, qui renvoient la fiche de poste complète en JSON.</td></tr>
+        <tr><td>Deux sessions peuvent modifier la même offre</td><td>Chaque écriture porte la version lue. Si le document a changé entre-temps, l'écriture échoue et est refaite sur la version à jour.</td></tr>
+        <tr><td>Un message LinkedIn peut partir dans la mauvaise conversation</td><td>Avant d'écrire : un seul destinataire dans le champ, son nom vérifié, et un fil vide. Sinon, rien n'est envoyé.</td></tr>
+        <tr><td>Les champs de formulaire de certains frameworks ignorent une saisie directe</td><td>Écriture par le setter natif de l'élément, puis événements input et change, pour que le framework enregistre la valeur.</td></tr>
+        <tr><td>Un champ de fichier est caché dans un shadow DOM</td><td>Un champ intermédiaire reçoit les fichiers, qui sont recopiés par DataTransfer dans le vrai champ.</td></tr>
+        <tr><td>Créer vingt brouillons dépasse le délai d'un appel</td><td>La boucle tourne en tâche de fond dans la page, et l'agent lit son état par interrogation périodique.</td></tr>
+        <tr><td>Une personne trouvée n'est plus dans l'entreprise</td><td>L'employeur actuel est vérifié sur le profil avant toute invitation ou tout e-mail.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="regles">
+  <p class="eyebrow">Règles</p>
+  <h2>Ce que le système ne fait jamais</h2>
+  <ul class="rules">
+    <li><b>Il ne soumet pas une candidature à la place du candidat.</b> <span>Il remplit, le candidat relit et envoie.</span></li>
+    <li><b>Il n'envoie rien sans accord explicite.</b> <span>Les e-mails attendent un feu vert, puis passent les contrôles un par un.</span></li>
+    <li><b>Il ne crée pas de compte et ne saisit aucun mot de passe.</b> <span>Les connexions et les captchas restent humains.</span></li>
+    <li><b>Il n'invente rien.</b> <span>Lettres et messages ne contiennent que des expériences réelles, et un test d'évaluation est passé par le candidat seul.</span></li>
+    <li><b>Une lettre tient sur une page.</b> <span>Le rendu est contrôlé après génération, et le texte est raccourci si besoin.</span></li>
+    <li><b>Les relances suivent un modèle validé.</b> <span>Un seul gabarit par langue, envoyé seulement aux contacts qui ont accepté l'invitation.</span></li>
+  </ul>
+</section>
+
+<section id="stack">
+  <p class="eyebrow">Stack</p>
+  <h2>Outils</h2>
+  <ul class="chips">
+    <li>Claude (agent)</li><li>Python 3</li><li>ReportLab</li><li>JavaScript dans le navigateur</li><li>API LinkedIn (voyager)</li><li>GraphQL Ashby</li><li>JSON Greenhouse</li><li>Base de documents versionnée</li><li>Gmail</li><li>API d'enrichissement de contacts</li><li>Regex de validation</li>
+  </ul>
+</section>
+
+<footer>Autre projet : <a href="https://izimoney9.github.io/codextraining/">CODEXTRAINING</a>, système de pilotage d'entraînement. Page de présentation. Aucune entreprise, aucun contact et aucun résultat de candidature n'y figurent, et les valeurs des exemples sont fictives.</footer>
+
+</div>
+</body>
+</html>
